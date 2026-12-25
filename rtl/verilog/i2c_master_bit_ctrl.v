@@ -588,6 +588,7 @@ module i2c_master_bit_ctrl (
    assign scl_oen = master_mode ? scl_oen_master : scl_oen_slave ;
    reg 	     slave_act;
    reg 	     slave_adr_received_d;
+   reg 	     sl_hold;   // keep SCL low after a wait state until SDA is set
 
    //A 1 cycle pulse slave_adr_recived is generated when a slave adress is recvied after a startcommand.
 
@@ -639,6 +640,7 @@ module i2c_master_bit_ctrl (
           cmd_slave_ack   <=  1'b0;
           sda_oen_slave   <=  1'b1;
           scl_oen_slave   <=  1'b1;
+          sl_hold         <=  1'b0;
        end
      else if (rst | sta_condition || !ena)
        begin
@@ -646,12 +648,21 @@ module i2c_master_bit_ctrl (
           cmd_slave_ack   <=  1'b0;
           sda_oen_slave   <=  1'b1;
           scl_oen_slave   <=  1'b1;
+          sl_hold         <=  1'b0;
        end
      else
        begin
           cmd_slave_ack   <=  1'b0; // default no command acknowledge + assert cmd_ack only 1clk cycle
 
+          // After a wait state, release SCL only once the first bit is on SDA,
+          // so SDA doesn't change while SCL is high
           if (sl_wait)
+            sl_hold <=  1'b1;
+          else if (slave_state == slave_rd || sto_condition ||
+                   (slave_state == slave_wr_a && sSDA == sda_oen_slave))
+            sl_hold <=  1'b0;
+
+          if (sl_wait | sl_hold)
             scl_oen_slave   <=  1'b0;
           else
             scl_oen_slave   <=  1'b1;
